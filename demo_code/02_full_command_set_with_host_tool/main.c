@@ -14,6 +14,30 @@
  * first; open this only if stuck on CRC, dispatch, ACK/NAK, or the raw
  * LPSCI driver specifically.
  */
+
+/*
+ * WHAT: A complete request/response protocol over UART0: a Python host
+ * (python/host_tool.py) sends a command packet, this firmware executes it
+ * (reading the accelerometer or ADC, setting the RGB LED, or reporting a
+ * version string) and replies with either an ACK carrying a result, or a
+ * NAK carrying an error code.
+ *
+ * HOW: Builds directly on Session 1's byte-at-a-time state machine, adding
+ * a real DISPATCHING stage that looks up a command handler and calls it,
+ * plus a UART receive interrupt feeding a ring buffer instead of blocking
+ * GETCHAR() reads. Each of the four commands is backed by peripheral code
+ * adapted from P1 (accelerometer over I2C, ADC read, RGB LED via GPIO +
+ * PWM).
+ *
+ * WHY: This is what Session 1's protocol design was actually for: a real
+ * host computer controlling and querying the board over a well-defined
+ * binary protocol, the same basic idea behind how a PC talks to a GPS
+ * module, a modem, or countless other embedded devices. Switching from
+ * PRINTF/GETCHAR to the raw LPSCI driver and an interrupt-fed ring buffer
+ * matters because the debug console's PRINTF would inject human-readable
+ * text into the same byte stream the Python tool is trying to parse as
+ * binary protocol data; this build's UART carries protocol bytes only.
+ */
 #include "board.h"
 #include "pin_mux.h"
 #include "clock_config.h"
@@ -26,6 +50,14 @@
 #define PKT_START 0x7EU
 #define MAX_PAYLOAD 32U
 
+/*
+ * WHAT: The four supported command codes, and how many there are.
+ * WHY: Named constants instead of bare numbers make ProtoValidateAndDispatch
+ * and g_commandHandlers below readable, and CMD_COUNT lets the dispatch
+ * table's size and the valid-command bounds check both derive from one
+ * definition instead of independently hardcoded numbers that could drift
+ * out of sync.
+ */
 #define CMD_READ_ACCEL 0x01U
 #define CMD_READ_ADC 0x02U
 #define CMD_SET_LED 0x03U
@@ -41,11 +73,37 @@
 
 /* ---------------- UART0 (raw LPSCI), RX ring buffer ---------------- */
 
+/*
+ * WHAT: A circular buffer that holds incoming UART bytes until main()'s
+ * loop gets around to processing them.
+ * HOW: s_rxHead is where the next received byte will be written (advanced
+ * by the interrupt handler); s_rxTail is where the next byte will be read
+ * from (advanced by main()'s loop). The buffer is "empty" when head equals
+ * tail, and wraps around using modulo RX_RING_SIZE.
+ * WHY: A ring buffer decouples receiving bytes (which must happen the
+ * instant hardware has one ready, hence from an interrupt) from processing
+ * them (which main() does at its own pace); without one, a byte arriving
+ * while main() is busy elsewhere would simply be lost.
+ */
 #define RX_RING_SIZE 32U
 static volatile uint8_t s_rxRing[RX_RING_SIZE];
 static volatile uint16_t s_rxHead = 0U;
 static volatile uint16_t s_rxTail = 0U;
 
+/*
+ * WHAT: Fires whenever UART0 has a new received byte (or has detected an
+ * overrun).
+ * HOW: Reads the byte out of the UART's data register, computes where it
+ * would go next in the ring buffer, and only actually stores it if that
+ * wouldn't make the buffer collide with the tail (i.e. the buffer isn't
+ * already full).
+ * WHY: "drop the byte rather than block the ISR" (see the inline comment
+ * below) is a deliberate design choice: an interrupt handler must never
+ * wait or block, since it would freeze the whole system while blocked; if
+ * the ring buffer is full because main() has fallen behind, the only safe
+ * options are to drop the new byte or overwrite an old unread one, and
+ * dropping the newest byte here is the one chosen.
+ */
 void UART0_IRQHandler(void)
 {
     uint32_t flags = LPSCI_GetStatusFlags(UART0);
@@ -61,6 +119,19 @@ void UART0_IRQHandler(void)
     }
 }
 
+/*
+ * WHAT: Configures UART0 using the raw LPSCI driver, receive-interrupt
+ * driven, instead of the SDK's usual debug-console wrapper.
+ * HOW: Same GetDefaultConfig-then-Init pattern as every peripheral in this
+ * series, but calling LPSCI_Init directly rather than
+ * BOARD_InitDebugConsole(), and explicitly enabling the receive-data-full
+ * interrupt so UART0_IRQHandler above actually gets called per byte.
+ * WHY: This chip's UART0 is an LPSCI (Low Power Serial Communication
+ * Interface) peripheral, a different hardware block and driver than the
+ * fsl_uart.c UART1 used in P0/P1's PRINTF console; this project discovered
+ * that distinction the hard way (documented in the P4-A manual) when the
+ * standard debug-console setup didn't apply directly to this pin.
+ */
 static void InitUart0Lpsci(void)
 {
     lpsci_config_t config;
@@ -80,6 +151,7 @@ static void InitUart0Lpsci(void)
    the standard CRC-8/SMBUS check value for "123456789" (0xF4). See the
    manual, Section 8. ---------------- */
 
+/* Identical to Session 1's Crc8; see that file for the full explanation. */
 static uint8_t Crc8(const uint8_t *data, uint32_t len)
 {
     uint8_t crc = 0x00U;
@@ -95,6 +167,18 @@ static uint8_t Crc8(const uint8_t *data, uint32_t len)
     return crc;
 }
 
+/*
+ * WHAT: Builds and transmits a complete packet: START, CMD, LEN, PAYLOAD,
+ * CRC8.
+ * HOW: Assembles the CRC-covered portion (CMD, LEN, PAYLOAD) into a
+ * scratch buffer to compute the checksum, then writes each part of the
+ * packet to UART0 in order using blocking writes.
+ * WHY: This is the firmware's half of the same framing Session 1's parser
+ * expects to receive, used here in the opposite direction: every command
+ * handler below calls this to send its ACK/NAK response, so the exact
+ * same packet format is used for both firmware-to-host and (implicitly,
+ * via the state machine) host-to-firmware traffic.
+ */
 static void SendPacket(uint8_t cmd, const uint8_t *payload, uint8_t len)
 {
     uint8_t startByte = PKT_START;
@@ -130,6 +214,15 @@ static void SendPacket(uint8_t cmd, const uint8_t *payload, uint8_t len)
 static uint8_t g_accelAddr = 0U;
 static i2c_master_transfer_t g_accelXfer;
 
+/*
+ * WHAT / HOW / WHY: Identical in shape and purpose to P1's dashboard
+ * AccelWriteReg/AccelReadRegs/InitAccelerometer/ReadAccelMg: build an I2C
+ * transfer to read or write one accelerometer register, probe for the
+ * chip's address, configure it (standby -> range -> active), then read and
+ * convert X/Y/Z into milli-g. Reused here, adapted to this file's own
+ * static variables, rather than re-explaining the I2C/register mechanics
+ * already covered in detail in P1's own reference files.
+ */
 static bool AccelWriteReg(uint8_t reg, uint8_t value)
 {
     uint8_t buf[1];
@@ -204,6 +297,7 @@ static void ReadAccelMg(int16_t *xMg, int16_t *yMg, int16_t *zMg)
     *zMg = (int16_t)((int32_t)zRaw * 488 / 1000);
 }
 
+/* Same ADC0_SE23 software-triggered polling read as P1/P3's ADC demos. */
 static void InitAdc(void)
 {
     adc16_config_t adcConfig;
@@ -225,6 +319,13 @@ static uint16_t ReadAdcCounts(void)
     return ADC16_GetChannelConversionValue(ADC0, 0U);
 }
 
+/*
+ * WHAT: Sets up the red and blue LEDs as plain GPIO outputs, and the green
+ * LED as TPM0-channel-4 PWM, all initially off.
+ * WHY: Reuses P1's exact TPM setup for green (real PWM brightness); red and
+ * blue stay simple GPIO on/off rather than PWM, for the reason explained in
+ * the block comment above SetRgbColor below.
+ */
 static void InitRgbLed(void)
 {
     gpio_pin_config_t ledConfig;
@@ -256,6 +357,22 @@ static void InitRgbLed(void)
  * them. See the manual, Section 12, for the full explanation and what a
  * leader would need to check before attempting true 3-channel PWM here.
  */
+/*
+ * WHAT: Applies a requested RGB color (each channel 0-255) to the LEDs as
+ * best this hardware setup allows.
+ * HOW: Red and blue are simply turned fully on or fully off, based on
+ * whether their byte is at least 128 (roughly "more on than off"); green
+ * alone gets its PWM duty cycle updated proportionally (scaled from 0-255
+ * down to a 0-100 percent range), using the same disable-update-enable
+ * sequence as P1's PWM demo to avoid a mid-cycle glitch.
+ * WHY: This function's accuracy is intentionally limited, and documented as
+ * such rather than silently pretended away: true 3-channel PWM color
+ * mixing is possible on this board's hardware, but this project couldn't
+ * verify the exact pin-mux settings needed for the other two channels
+ * against any working SDK example, so it settled for a correct, working,
+ * if visually coarser, on/off-plus-one-PWM-channel design instead of
+ * guessing unverified register values.
+ */
 static void SetRgbColor(uint8_t r, uint8_t g, uint8_t b)
 {
     GPIO_WritePinOutput(BOARD_LED_RED_GPIO, BOARD_LED_RED_GPIO_PIN, (r >= 128U) ? 0U : 1U);
@@ -266,6 +383,19 @@ static void SetRgbColor(uint8_t r, uint8_t g, uint8_t b)
     TPM_UpdateChnlEdgeLevelSelect(TPM0, (tpm_chnl_t)BOARD_TPM_CHANNEL, kTPM_LowTrue);
 }
 
+/*
+ * WHAT: The four command implementations, each matching the
+ * command_handler_t signature so they can sit in one dispatch table below.
+ * HOW: Each reads whatever payload it needs (if any), does its peripheral
+ * work, and calls SendPacket to reply; CmdReadAccel and CmdReadAdc pack
+ * their multi-byte results big-endian (most significant byte first) by
+ * hand, a common convention for binary protocols so both ends agree on
+ * byte order without needing to negotiate it.
+ * WHY: (void)payload / (void)len in the two commands that ignore their
+ * input silences "unused parameter" compiler warnings while keeping the
+ * function signature identical across all four handlers, which is what
+ * lets them share one function-pointer table type.
+ */
 static void CmdReadAccel(const uint8_t *payload, uint8_t len)
 {
     int16_t x, y, z;
@@ -296,6 +426,15 @@ static void CmdReadAdc(const uint8_t *payload, uint8_t len)
     SendPacket(RSP_ACK, resp, 2U);
 }
 
+/*
+ * WHAT: Sets the RGB LED from a 3-byte payload (R, G, B), or NAKs if the
+ * payload is too short.
+ * WHY: This is the one command with real input validation to demonstrate:
+ * a caller that sends fewer than 3 payload bytes gets ERR_BAD_PAYLOAD back
+ * instead of the firmware reading past the end of a too-short payload or
+ * silently using garbage values, an example of validating a command's
+ * payload shape, not just its CRC, before acting on it.
+ */
 static void CmdSetLed(const uint8_t *payload, uint8_t len)
 {
     if (len < 3U)
@@ -308,6 +447,13 @@ static void CmdSetLed(const uint8_t *payload, uint8_t len)
     SendPacket(RSP_ACK, payload, 0U);
 }
 
+/*
+ * WHAT: Replies with a fixed ASCII version string, ignoring any payload.
+ * WHY: A GET_VERSION command is a common, simple way for a host tool to
+ * confirm it's actually talking to the expected firmware (and which
+ * version of it) before trusting any other response; useful during
+ * development and for python/host_tool.py's own sanity checks.
+ */
 static void CmdGetVersion(const uint8_t *payload, uint8_t len)
 {
     static const uint8_t version[] = {'P', '4', 'A', '-', '1', '.', '0'};
@@ -316,6 +462,15 @@ static void CmdGetVersion(const uint8_t *payload, uint8_t len)
     SendPacket(RSP_ACK, version, (uint8_t)sizeof(version));
 }
 
+/*
+ * WHAT: Maps each command code to its handler function.
+ * HOW: A plain array of function pointers, indexed by (command code - 1)
+ * since command codes start at 1, not 0.
+ * WHY: A dispatch table like this avoids a long if/else-if or switch chain
+ * in ProtoValidateAndDispatch below; adding a fifth command later means
+ * adding one CMD_ define, one handler function, and one table entry,
+ * without touching the dispatch logic itself.
+ */
 typedef void (*command_handler_t)(const uint8_t *payload, uint8_t len);
 static const command_handler_t g_commandHandlers[CMD_COUNT] = {
     CmdReadAccel,  /* index 0 -> CMD_READ_ACCEL   (0x01) */
@@ -327,6 +482,8 @@ static const command_handler_t g_commandHandlers[CMD_COUNT] = {
 /* ---------------- Protocol state machine (same 4 states as Session 1;
    DISPATCHING now calls a real handler instead of just printing). ---------------- */
 
+/* Identical states/fields to Session 1; see that file for the full
+   explanation of why the enums are split this way. */
 typedef enum
 {
     kProto_Idle,
@@ -351,6 +508,20 @@ static uint8_t s_payload[MAX_PAYLOAD];
 static uint8_t s_payloadCount;
 static uint8_t s_crcReceived;
 
+/*
+ * WHAT: Session 2's real DISPATCHING logic: verifies the CRC, verifies the
+ * command code is known, then calls the matching handler, or sends the
+ * appropriate NAK if either check fails.
+ * HOW: Same CRC recomputation as Session 1's PrintParsedPacket, but instead
+ * of just printing OK/MISMATCH, a mismatch now sends an actual NAK packet
+ * with ERR_BAD_CRC. An out-of-range command code sends ERR_UNKNOWN_CMD. A
+ * command that passes both checks is dispatched through g_commandHandlers.
+ * WHY: This function is the direct answer to Session 1's placeholder
+ * comment ("Session 2 adds a real DISPATCHING state..."): checking CRC
+ * before even looking at the command code is deliberate ordering, there's
+ * no point trusting a command byte that might itself be corrupted if the
+ * checksum already says the packet is bad.
+ */
 static void ProtoValidateAndDispatch(void)
 {
     uint8_t crcBuf[MAX_PAYLOAD + 2U];
@@ -380,6 +551,10 @@ static void ProtoValidateAndDispatch(void)
     g_commandHandlers[s_cmd - 1U](s_payload, s_len);
 }
 
+/* Identical byte-by-byte parsing to Session 1's ProtoFeedByte, except the
+   Validating stage now calls ProtoValidateAndDispatch (above) instead of
+   PrintParsedPacket. See Session 1's file for the full field-by-field
+   explanation. */
 static void ProtoFeedByte(uint8_t b)
 {
     if (s_state == kProto_Idle)
@@ -432,11 +607,34 @@ int main(void)
     BOARD_InitPins();
     BOARD_BootClockRUN();
 
+    /*
+     * WHAT: Brings up UART0 and every peripheral a command handler might
+     * need, with no debug console at all.
+     * WHY: Notice there's no BOARD_InitDebugConsole() call here, unlike
+     * every earlier project: this build's only UART traffic is the binary
+     * protocol itself, so there's deliberately no PRINTF-capable console
+     * to accidentally mix human-readable text into it.
+     */
     InitUart0Lpsci();
     InitRgbLed();
     InitAdc();
     InitAccelerometer();
 
+    /*
+     * WHAT: Drains the ring buffer and feeds every byte in it to the
+     * protocol parser, forever.
+     * HOW: The inner while loop keeps consuming bytes as long as
+     * s_rxTail != s_rxHead (there's unread data); when the ring buffer is
+     * empty, the inner loop simply exits and the outer for(;;) immediately
+     * re-checks, so this is a tight polling loop on the ring buffer's
+     * indices, not a blocking wait.
+     * WHY: Unlike Session 1's blocking GETCHAR(), this design never stalls
+     * waiting for a byte: UART0_IRQHandler is what actually captures bytes
+     * the instant they arrive, and main() just processes whatever has
+     * already been captured, as fast as it can. This is the same
+     * interrupt-fills-a-buffer, main-drains-it pattern used throughout
+     * this series, applied here to a byte stream instead of a single flag.
+     */
     for (;;)
     {
         while (s_rxTail != s_rxHead)
