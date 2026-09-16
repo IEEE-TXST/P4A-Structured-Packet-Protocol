@@ -29,17 +29,29 @@ Same rule as every prior manual: a reference, not required reading. Design the p
 
 Project leaders: bench-test both `demo_code/01_protocol_state_machine/` and `demo_code/02_full_command_set_with_host_tool/` (with `python/host_tool.py`) end to end on a real board before WS8. This project's two halves, firmware and host tool, have to agree byte-for-byte on framing and CRC; a mismatch here doesn't look like a crash, it looks like "nothing happens" or "everything NAKs," which is a frustrating thing for a group to debug without ever having seen the correct behavior once.
 
-**A note on accuracy:** the CRC-8 algorithm in this manual was verified three independent ways, a native C build, the firmware's own C implementation, and the Python host tool's implementation, all checked against each other on shared test vectors, including the standard CRC-8/SMBUS reference check value. Section 20 has the full trail. This project also surfaces one genuine, unresolved hardware question (full 3-channel RGB PWM); Section 12 states plainly what's verified and what isn't, rather than guessing.
+#### A note on accuracy
+
+The CRC-8 algorithm in this manual was verified three independent ways, a native C build, the firmware's own C implementation, and the Python host tool's implementation, all checked against each other on shared test vectors, including the standard CRC-8/SMBUS reference check value. Section 20 has the full trail.
+
+This project also surfaces one genuine, unresolved hardware question (full 3-channel RGB PWM); Section 12 states plainly what's verified and what isn't, rather than guessing.
 
 ---
 
 ## 0. Why This Session Exists
 
-Every project before this one used a protocol someone else designed: I2C's register-address convention, UART's start/stop bits, DMA's transfer descriptors. P4-A is where you design one yourself. The packet format, the state machine, the error handling, all of it is a decision your group makes and then has to live with on both ends, firmware and host tool. This is also the most directly job-relevant project in the series: the description isn't an exaggeration, this exact pattern, framed binary messages with a checksum and a request/acknowledge cycle, is how automotive diagnostic tools, medical device validation rigs, battery management systems, and countless other real products talk to the hardware they're built around. Get comfortable with this pattern and you'll recognize it everywhere for the rest of your career.
+Every project before this one used a protocol someone else designed: I2C's register-address convention, UART's start/stop bits, DMA's transfer descriptors. P4-A is where you design one yourself. The packet format, the state machine, the error handling, all of it is a decision your group makes and then has to live with on both ends, firmware and host tool.
+
+This is also the most directly job-relevant project in the series: the description isn't an exaggeration, this exact pattern, framed binary messages with a checksum and a request/acknowledge cycle, is how automotive diagnostic tools, medical device validation rigs, battery management systems, and countless other real products talk to the hardware they're built around. Get comfortable with this pattern and you'll recognize it everywhere for the rest of your career.
 
 ## 2. Purpose
 
-By the end of this project, every group has: a binary packet format they designed themselves, matching firmware and Python implementations that agree on it exactly; a byte-at-a-time receive state machine; four working commands (read accelerometer, read ADC, set LED color, get firmware version) reached through a dispatch table; working CRC-8 validation; and ACK/NAK flow control with retransmission on failure, demonstrated live at the Nov 19 showcase.
+By the end of this project, every group has:
+
+- A binary packet format they designed themselves, matching firmware and Python implementations that agree on it exactly.
+- A byte-at-a-time receive state machine.
+- Four working commands (read accelerometer, read ADC, set LED color, get firmware version) reached through a dispatch table.
+- Working CRC-8 validation.
+- ACK/NAK flow control with retransmission on failure, demonstrated live at the Nov 19 showcase.
 
 ## 3. Prerequisites
 

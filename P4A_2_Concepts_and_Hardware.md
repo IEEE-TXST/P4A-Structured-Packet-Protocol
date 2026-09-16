@@ -8,15 +8,29 @@
 
 Builds on P1 (UART, I2C, ADC), P2 (state machine thinking, though this one is much simpler than a task scheduler), and P3 (all complete, per the prerequisite). Everything below is new to P4-A.
 
-**Packet framing.** UART gives you a stream of individual bytes with no concept of "where one message ends and the next begins." Framing is the convention that imposes message boundaries on that stream: a fixed start marker your receiver can always recognize, followed by fields whose lengths are either fixed or explicitly stated (like this project's length byte), so the receiver always knows exactly how many more bytes complete the current message.
+#### Packet framing
 
-**CRC (Cyclic Redundancy Check).** A CRC is a small, fixed-size value computed from a block of data such that even a single flipped bit anywhere in that data changes the result, with very high probability. The sender computes it once and appends it; the receiver recomputes it from the bytes it actually received and compares. A mismatch means the data was corrupted in transit, electrical noise, a dropped bit, whatever, and should not be trusted. CRC-8 specifically produces a single byte, small enough to append to every packet cheaply, appropriate for short messages like this project's.
+UART gives you a stream of individual bytes with no concept of "where one message ends and the next begins." Framing is the convention that imposes message boundaries on that stream: a fixed start marker your receiver can always recognize, followed by fields whose lengths are either fixed or explicitly stated (like this project's length byte), so the receiver always knows exactly how many more bytes complete the current message.
 
-**Protocol state machine.** The same core idea P2 used for task scheduling (a fixed set of named states, transitions driven by events) applied to parsing a byte stream one byte at a time: which field is "next" depends entirely on what state you're currently in, not on remembering the whole message history.
+#### CRC (Cyclic Redundancy Check)
 
-**Command dispatch table.** An array of function pointers, indexed by command number, so handling a new command means adding one array entry instead of adding another branch to a growing `if (cmd == X) ... else if (cmd == Y) ...` chain. This is a standard, clean pattern for "one of several possible actions, selected by a small integer," used constantly in real firmware and in the SysCall tables of every operating system kernel you've ever used.
+A CRC is a small, fixed-size value computed from a block of data such that even a single flipped bit anywhere in that data changes the result, with very high probability. The sender computes it once and appends it; the receiver recomputes it from the bytes it actually received and compares.
 
-**ACK/NAK flow control.** After processing a request, the receiver replies with either an acknowledgment (ACK, "understood and handled") or a negative acknowledgment (NAK, "something was wrong," usually with a reason code). The sender's responsibility, on a NAK or a missing response, is to retransmit, up to some retry limit. This is how a protocol stays reliable over a physically imperfect link without requiring the link itself to be perfect.
+A mismatch means the data was corrupted in transit, electrical noise, a dropped bit, whatever, and should not be trusted. CRC-8 specifically produces a single byte, small enough to append to every packet cheaply, appropriate for short messages like this project's.
+
+#### Protocol state machine
+
+The same core idea P2 used for task scheduling (a fixed set of named states, transitions driven by events) applied to parsing a byte stream one byte at a time: which field is "next" depends entirely on what state you're currently in, not on remembering the whole message history.
+
+#### Command dispatch table
+
+An array of function pointers, indexed by command number, so handling a new command means adding one array entry instead of adding another branch to a growing `if (cmd == X) ... else if (cmd == Y) ...` chain. This is a standard, clean pattern for "one of several possible actions, selected by a small integer," used constantly in real firmware and in the SysCall tables of every operating system kernel you've ever used.
+
+#### ACK/NAK flow control
+
+After processing a request, the receiver replies with either an acknowledgment (ACK, "understood and handled") or a negative acknowledgment (NAK, "something was wrong," usually with a reason code). The sender's responsibility, on a NAK or a missing response, is to retransmit, up to some retry limit.
+
+This is how a protocol stays reliable over a physically imperfect link without requiring the link itself to be perfect.
 
 ## 4. Protocol Reference
 
