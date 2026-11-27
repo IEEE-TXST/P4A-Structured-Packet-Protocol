@@ -26,7 +26,8 @@ Python host tool sends all 4 commands over UART. The KL26Z parses packets, valid
 
 ## Repo layout
 
-- `P4A_1_Start_Here.md` through `P4A_4_Reference.md`: the Project Manual, split into four files.
+- [`P4A_Project_Manual.pdf`](P4A_Project_Manual.pdf): the whole Project Manual in one file, for reading or printing.
+- [`docs/`](docs/): the same manual as four Markdown files, `P4A_1_Start_Here.md` through `P4A_4_Reference.md`.
 - `demo_code/01_protocol_state_machine/`: the packet framing and receive state machine, tested by hand with a Python script.
 - `demo_code/02_full_command_set_with_host_tool/`: all four commands, ACK/NAK, and a clean binary UART0 stream (raw LPSCI driver, no debug console mixed in).
   - `python/host_tool.py`: sends all four commands, verifies CRC on responses, retries automatically.
@@ -34,7 +35,9 @@ Python host tool sends all 4 commands over UART. The KL26Z parses packets, valid
 
 ## Getting started
 
-Read `P4A_1_Start_Here.md` first, then `P4A_3_Setup_and_Walkthrough.md`. Design the framing on the whiteboard first, then work through the step-by-step files in `demo_code/` (see `demo_code/README.md`).
+**Manual:** [open the PDF](P4A_Project_Manual.pdf), or [read it here on GitHub](docs/P4A_1_Start_Here.md).
+
+Read [`P4A_1_Start_Here.md`](docs/P4A_1_Start_Here.md) first, then [`P4A_3_Setup_and_Walkthrough.md`](docs/P4A_3_Setup_and_Walkthrough.md). Design the framing on the whiteboard first, then work through the step-by-step files in `demo_code/` (see `demo_code/README.md`).
 
 ## Resume line
 
