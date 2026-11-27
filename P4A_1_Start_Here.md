@@ -25,7 +25,7 @@ Section numbers (0-20) are kept consistent across all 4 files, so "see Section 9
 
 ## How to Use This Manual
 
-Same rule as every prior manual: a reference, not required reading. Design the packet format and try the parser yourself first; open this only when stuck.
+**Your main guide is the code files in `demo_code/` (01, then 02).** Each is a step-by-step file with the explanation written inside it; setup is in `P4A_3_Setup_and_Walkthrough.md`. Design the packet format on the whiteboard first (Session 1), then check it against the demo. This manual is a reference, not required reading: open it when something doesn't make sense.
 
 Project leaders: bench-test both `demo_code/01_protocol_state_machine/` and `demo_code/02_full_command_set_with_host_tool/` (with `python/host_tool.py`) end to end on a real board before WS8. This project's two halves, firmware and host tool, have to agree byte-for-byte on framing and CRC; a mismatch here doesn't look like a crash, it looks like "nothing happens" or "everything NAKs," which is a frustrating thing for a group to debug without ever having seen the correct behavior once.
 

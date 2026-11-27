@@ -2,7 +2,9 @@
 
 *Part of the P4-A manual split. See `P4A_1_Start_Here.md` for the full file list and how to use this manual.*
 
-**Before you start writing code:** create one new project for this entire capstone, via MCUXpresso's SDK wizard (P0 manual, Section 9): device `MKL26Z128VLH4`, board files = **Default board files**, project type = **C Project**, SDK Debug Console = **UART**. Every `demo_code/` folder mentioned below is something to read and copy logic from, never something to build on its own; a wizard-created project gives you MCUXpresso's normal managed build (no CMake, no `armgcc`, no relative-path setup), the same smooth build experience as any other wizard project in this series.
+**How this project works now: the code files guide you.** Each demo in `demo_code/` (01, then 02) is a step-by-step file with the explanation written inside it; the sections below are background and a fallback if you get stuck. You still design the packet format on the whiteboard first (Session 1), then use the demo to check and build on your understanding.
+
+**Setup, once:** create one new project via MCUXpresso's SDK wizard (P0 manual, Section 9, Step 1): device `MKL26Z128VLH4`, board files = **Default board files**, project type = **C Project**, SDK Debug Console = **UART**. For each demo, (1) paste its `main.c` over your project's main source file, (2) for demo 02 only, replace your project's `pin_mux.c` with the one from that demo's folder (demo 01 only uses the serial pins, so keep the wizard's own; if you skip this for demo 02 the program builds and runs but the LED and sensors do nothing), and (3) follow the steps inside the file. **Demo 02 uses no `PRINTF`**; see its header for why.
 
 ---
 
