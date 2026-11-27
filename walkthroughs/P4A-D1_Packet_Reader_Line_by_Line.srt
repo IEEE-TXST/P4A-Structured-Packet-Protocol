@@ -1,0 +1,212 @@
+1
+00:00:00,500 --> 00:00:05,965
+Your computer sends a small packet. Your board collects it byte by byte, checks it,
+
+2
+00:00:05,965 --> 00:00:07,940
+and tells you what was inside.
+
+3
+00:00:08,940 --> 00:00:14,620
+Paste main.c over your main file. This time keep the pin file the wizard made. Save.
+
+4
+00:00:15,620 --> 00:00:21,380
+Four includes: the board, pins, clock, and text in and out.
+
+5
+00:00:22,380 --> 00:00:26,940
+Switch on lines 121 to 146 with the comment shortcut.
+
+6
+00:00:27,440 --> 00:00:35,840
+Line 121: the start byte, hex 7 E. Line 122: at most 32 payload bytes.
+
+7
+00:00:36,340 --> 00:00:42,980
+Lines 124 to 130 list the four states. enum gives names to a set of choices.
+
+8
+00:00:43,480 --> 00:00:50,649
+Lines 132 to 138 list which field we are collecting: command, length, payload, or
+
+9
+00:00:50,649 --> 00:00:51,800
+check number.
+
+10
+00:00:52,800 --> 00:01:00,720
+Line 140: we begin idle. Line 141: the current field.
+
+11
+00:01:01,220 --> 00:01:05,940
+Lines 142 and 143 hold the command and length.
+
+12
+00:01:06,440 --> 00:01:12,760
+Line 144 is room for the payload. Line 145 counts what we've stored.
+
+13
+00:01:13,260 --> 00:01:16,460
+Line 146 holds the check number that arrived.
+
+14
+00:01:16,960 --> 00:01:19,440
+Why do these live outside the functions?
+
+15
+00:01:19,940 --> 00:01:24,940
+Your turn. Pause the video.
+
+16
+00:01:24,940 --> 00:01:26,940
+So they keep their values between bytes.
+
+17
+00:01:27,940 --> 00:01:31,220
+Switch on lines 186 to 202.
+
+18
+00:01:31,720 --> 00:01:36,600
+Line 186: take some bytes and a count, and return one byte.
+
+19
+00:01:37,100 --> 00:01:42,860
+Line 188 starts at zero. Line 191 visits every byte.
+
+20
+00:01:43,360 --> 00:01:47,360
+Line 193 mixes the byte in with exclusive or.
+
+21
+00:01:47,860 --> 00:01:51,380
+Line 195 repeats eight times, once for each bit.
+
+22
+00:01:51,880 --> 00:01:59,480
+Line 197: if the top bit is one, shift left and mix in 7. Otherwise just shift.
+
+23
+00:01:59,980 --> 00:02:01,980
+Line 201 returns the result.
+
+24
+00:02:02,980 --> 00:02:07,140
+Switch on lines 234 to 259.
+
+25
+00:02:07,640 --> 00:02:11,800
+Lines 240 and 241 begin a copy with the command and length.
+
+26
+00:02:12,300 --> 00:02:17,820
+Lines 243 to 246 add the payload.
+
+27
+00:02:18,320 --> 00:02:21,120
+Line 248 calculates our own check number.
+
+28
+00:02:21,620 --> 00:02:27,860
+Lines 250 to 255 print the command, length and each payload byte.
+
+29
+00:02:28,360 --> 00:02:35,017
+Lines 257 and 258 print both numbers, then OK or mismatch. The question mark chooses
+
+30
+00:02:35,017 --> 00:02:36,760
+between the two words.
+
+31
+00:02:37,760 --> 00:02:43,280
+Switch on lines 308 to 360. This runs once for every byte.
+
+32
+00:02:43,780 --> 00:02:47,300
+Line 310: if idle, we only care about a start byte.
+
+33
+00:02:47,800 --> 00:02:55,389
+Lines 312 to 316: if it is the start, begin receiving, and expect the command. Line
+
+34
+00:02:55,389 --> 00:02:57,400
+318 leaves either way.
+
+35
+00:02:58,400 --> 00:03:00,720
+Line 323 chooses by field.
+
+36
+00:03:01,220 --> 00:03:04,980
+Lines 325 to 328 save the command.
+
+37
+00:03:05,480 --> 00:03:13,635
+Line 331 saves the length, capped at 32. Line 333 skips the payload if the length is
+
+38
+00:03:13,635 --> 00:03:14,120
+zero.
+
+39
+00:03:14,620 --> 00:03:21,580
+Line 337 stores a payload byte and counts it. Line 339 asks: do we have them all?
+
+40
+00:03:22,080 --> 00:03:28,960
+Lines 345 to 348 save the check number and move to validating.
+
+41
+00:03:29,960 --> 00:03:35,640
+Line 356 prints the packet. Line 358 returns to idle.
+
+42
+00:03:36,640 --> 00:03:42,640
+Switch on lines 390 to 396. They wake the board and print a banner.
+
+43
+00:03:43,140 --> 00:03:47,300
+Switch on lines 425 to 430.
+
+44
+00:03:47,800 --> 00:03:56,680
+Line 427 waits for one byte. Line 429 hands it to the reader. Forever.
+
+45
+00:03:57,680 --> 00:04:02,522
+Build and load. Close your terminal, then run the Python script printed at the
+
+46
+00:04:02,522 --> 00:04:05,440
+bottom of the lesson file, with your port name.
+
+47
+00:04:05,940 --> 00:04:09,540
+Expect command four, length zero, and OK.
+
+48
+00:04:10,540 --> 00:04:13,660
+Change the last byte to 55. What will it print?
+
+49
+00:04:14,160 --> 00:04:19,160
+Your turn. Pause the video.
+
+50
+00:04:19,160 --> 00:04:20,120
+Mismatch.
+
+51
+00:04:20,620 --> 00:04:27,622
+On line 122, try a limit of four, then send a longer payload and study the result.
+
+52
+00:04:27,622 --> 00:04:29,500
+Restore 32 afterwards.
+
+53
+00:04:30,000 --> 00:04:34,720
+You've read an entire protocol parser, line by line. Superb.
+

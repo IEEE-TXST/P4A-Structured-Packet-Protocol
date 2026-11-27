@@ -6,6 +6,16 @@ IEEE TXST Student Branch, Fall 2026 FRDM-KL26Z project series. Capstone option, 
 
 **Platform:** NXP FRDM-KL26Z (ARM Cortex-M0+, 48 MHz, 128 KB Flash). Prerequisite: P1, P2, P3 complete.
 
+## Watch and build
+
+Watch in order. See [the walkthrough notes](walkthroughs/README.md) before you start.
+
+| Order | Video | Length | Code used |
+| ---: | --- | ---: | --- |
+| 1 | [Ideas: letters with envelopes](walkthroughs/P4A-01_Packet_Protocol_Concepts.mp4) | 1:58 |  |
+| 2 | [Demo 1: packet reader](walkthroughs/P4A-D1_Packet_Reader_Line_by_Line.mp4) | 4:36 | [01_protocol_state_machine](demo_code/01_protocol_state_machine) |
+| 3 | [Demo 2: commands](walkthroughs/P4A-D2_Commands_Line_by_Line.mp4) | 5:39 | [02_full_command_set_with_host_tool](demo_code/02_full_command_set_with_host_tool) |
+
 ## What this project is
 
 Members design a simple binary packet format (start byte, command ID, payload length, payload, CRC-8) and implement both sides of it: a UART receiver on the KL26Z that parses incoming packets and dispatches commands, and a Python host tool that sends commands and displays responses. Commands: read accelerometer XYZ, read ADC, set LED color by RGB value, get firmware version string. Error handling via ACK/NAK with retransmit. The byte-at-a-time state machine that parses incoming packets is the conceptual core of the project, the same pattern behind real protocols from automotive diagnostics to medical device firmware validation tools.
@@ -24,7 +34,7 @@ Python host tool sends all 4 commands over UART. The KL26Z parses packets, valid
 
 ## Getting started
 
-Read `P4A_1_Start_Here.md` first, then `P4A_3_Setup_and_Walkthrough.md`. Design the framing and get the receive state machine working yourself before opening the reference code.
+Read `P4A_1_Start_Here.md` first, then `P4A_3_Setup_and_Walkthrough.md`. Design the framing on the whiteboard first, then work through the step-by-step files in `demo_code/` (see `demo_code/README.md`).
 
 ## Resume line
 

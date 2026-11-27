@@ -1,0 +1,13 @@
+0:00 What we are building
+0:08 Files
+0:15 The includes, lines 76 to 79
+0:21 Step 1, names, lines 121 to 138
+0:52 The memory, lines 140 to 146
+1:27 Step 2, the check number, lines 186 to 202
+2:02 Step 3, the report, lines 234 to 259
+2:37 Step 4, waiting, lines 308 to 319
+2:57 Collecting, lines 321 to 350
+3:29 Finish, lines 352 to 359
+3:36 Steps 5 and 6, lines 390 to 430
+3:57 Send a packet
+4:10 Break it

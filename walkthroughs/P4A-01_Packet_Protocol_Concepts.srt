@@ -1,0 +1,92 @@
+1
+00:00:00,500 --> 00:00:05,658
+Your computer shouts instructions down a wire. Where does one message start? Where
+
+2
+00:00:05,658 --> 00:00:08,740
+does it end? Did a letter get smudged on the way?
+
+3
+00:00:09,240 --> 00:00:13,400
+Plain text can't tell you. So we put each message in an envelope.
+
+4
+00:00:14,400 --> 00:00:21,704
+We call it a packet. It has five parts. Start: a special value, seven E, meaning 'a
+
+5
+00:00:21,704 --> 00:00:24,960
+message begins'. Command: what to do.
+
+6
+00:00:25,460 --> 00:00:34,580
+Length: how much stuff is inside. Payload: the stuff. CRC: a check number.
+
+7
+00:00:35,580 --> 00:00:41,706
+The sender mixes the command, length and payload into one small number. The receiver
+
+8
+00:00:41,706 --> 00:00:46,300
+does the same mixing. If the numbers differ, something changed.
+
+9
+00:00:46,800 --> 00:00:50,720
+This one is called CRC 8. The start byte isn't included.
+
+10
+00:00:51,720 --> 00:00:57,305
+Bytes arrive one at a time, so our receiver remembers where it is. That's a state
+
+11
+00:00:57,305 --> 00:01:02,200
+machine. Idle: waiting for the start. Receiving: collecting the pieces.
+
+12
+00:01:02,700 --> 00:01:08,060
+Validating: checking the envelope. Dispatching: doing the job.
+
+13
+00:01:09,060 --> 00:01:16,537
+Here's a real one. Seven E: start. Four: the version command. Zero: nothing inside.
+
+14
+00:01:16,537 --> 00:01:19,060
+Five four: the check number.
+
+15
+00:01:19,560 --> 00:01:22,040
+After which byte does the machine return to idle?
+
+16
+00:01:22,540 --> 00:01:27,540
+Your turn. Pause the video.
+
+17
+00:01:27,540 --> 00:01:28,580
+After five four.
+
+18
+00:01:29,580 --> 00:01:35,225
+Junk before the start is ignored. A length that claims to be huge is cut down to 32,
+
+19
+00:01:35,225 --> 00:01:37,980
+so it can't spill over into other memory.
+
+20
+00:01:38,980 --> 00:01:45,639
+In the second demo the board answers. ACK means done. NAK means no, with a reason:
+
+21
+00:01:45,639 --> 00:01:49,780
+bad check number, unknown command, or bad contents.
+
+22
+00:01:50,280 --> 00:01:52,360
+The computer tries up to three times.
+
+23
+00:01:53,360 --> 00:01:56,160
+Envelope, check number, patient postman. Let's build one.
+

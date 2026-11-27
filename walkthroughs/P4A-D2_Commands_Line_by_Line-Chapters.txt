@@ -1,0 +1,15 @@
+0:00 What we are building
+0:06 Files and one rule
+0:15 The includes, lines 90 to 97
+0:24 Step 1, names, lines 148 to 167
+1:04 Step 2, receiving, lines 209 to 224
+1:31 Start the serial port, lines 226 to 240
+1:51 Step 3, check and reply, lines 274 to 322
+2:30 Step 4, tilt, lines 354 to 439
+2:55 Step 5, voltage, lines 461 to 485
+3:06 Step 6, colour, lines 518 to 551
+3:39 Step 7, workers, lines 606 to 640
+4:03 Colour, version and the table, lines 642 to 674
+4:33 Step 8, the reader, lines 712 to 769
+4:59 Steps 9 and 10, lines 852 to 899
+5:19 Talk to it
